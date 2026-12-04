@@ -32,7 +32,7 @@ configuration is required.
 - `candy/plugin-refs/` — the plugin module: `plugin.go` (the provider +
   `NewMeta()`), `schema/refs.cue`, `go.mod` / `go.sum`.
 - `charly.yml` — the root project manifest (`discover: candy`).
-- `.github/workflows/tag-on-merge.yml` — CalVer tag + `CHANGELOG/` on merge.
+- `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 
 ## Related
 
