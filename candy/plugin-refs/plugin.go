@@ -32,8 +32,6 @@ import (
 //go:embed schema/*.cue
 var schemaFS embed.FS
 
-const calver = "2026.192.0000"
-
 // NewProvider returns the refs provider — a pb.ProviderServer that ALSO implements
 // kit.RefsDownloader (the typed remote-repo download the host calls compiled-in).
 func NewProvider() pb.ProviderServer { return &provider{} }
@@ -42,7 +40,7 @@ func NewProvider() pb.ProviderServer { return &provider{} }
 // OWN self-contained CUE schema (schema/refs.cue) served over Describe — there is NO
 // schema-less plugin.
 func NewMeta() pb.PluginMetaServer {
-	return sdk.NewMeta(calver, []sdk.ProvidedCapability{
+	return sdk.NewMeta([]sdk.ProvidedCapability{
 		{Class: "refs", Word: "refs"},
 	}, schemaFS)
 }
