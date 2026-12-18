@@ -29,8 +29,8 @@ configuration is required.
 
 ## Layout
 
-- `candy/plugin-refs/` — the plugin module: `plugin.go` (the provider +
-  `NewMeta()`), `schema/refs.cue`, `go.mod` / `go.sum`.
+- `candy/plugin-refs/` — the plugin module: `plugin.go` (`NewServer()`
+  answering the `resolve` row, and `NewMeta()`), `schema/refs.cue`, `go.mod` / `go.sum`.
 - `charly.yml` — the root project manifest (`discover: candy`).
 - `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 
