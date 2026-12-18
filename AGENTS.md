@@ -1,6 +1,6 @@
 # AGENTS.md — plugin-refs
 
-Standalone plugin repo for the remote-repo fetch backend (`refs:refs`). The
+Standalone plugin repo for the remote-repo fetch backend (`kind:refs`). The
 plugin is a Go module at `candy/plugin-refs/` (module path
 `github.com/opencharly/plugin-refs/candy/plugin-refs`); the root `charly.yml`
 only declares `discover: candy` so the repo is a project and its candy is

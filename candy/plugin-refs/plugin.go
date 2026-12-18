@@ -13,8 +13,8 @@
 // cycle, so registering this at init() before the first load is likewise cycle-free.
 //
 // PLACEMENT — COMPILED-IN (in the embedded compiled_plugins:): the refs backend must ALWAYS resolve;
-// every remote-candy fetch reaches it. Registered at init() before the first load; the host calls
-// its typed Download (no wire envelope) compiled-in.
+// every remote-candy fetch reaches it. It serves the `resolve` row of `kind:refs` on the one
+// method-table service, so the host and a peer plugin call it the same way.
 package refs
 
 import (
@@ -22,9 +22,11 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"os"
 
 	"github.com/opencharly/sdk"
 	"github.com/opencharly/sdk/kit"
+	"github.com/opencharly/sdk/storekit"
 	pb "github.com/opencharly/spec/proto"
 	"github.com/opencharly/spec/spec"
 )
@@ -32,56 +34,84 @@ import (
 //go:embed schema/*.cue
 var schemaFS embed.FS
 
-// NewProvider returns the refs provider — a pb.ProviderServer that ALSO implements
-// kit.RefsDownloader (the typed remote-repo download the host calls compiled-in).
-func NewProvider() pb.ProviderServer { return &provider{} }
-
-// NewMeta advertises the refs capability (Class "refs", word "refs") plus this plugin's
-// OWN self-contained CUE schema (schema/refs.cue) served over Describe — there is NO
-// schema-less plugin.
-func NewMeta() pb.PluginMetaServer {
+// NewMeta advertises the `refs` kind word plus this plugin's OWN self-contained CUE schema
+// (schema/refs.cue) served over Describe — there is NO schema-less plugin. The node body is the
+// wire input of one download (spec.RefsDownloadInput), not an authored value, so no input def is
+// served for it.
+func NewMeta() *sdk.Meta {
 	return sdk.NewMeta([]sdk.ProvidedCapability{
-		{Class: "refs", Word: "refs"},
+		{Class: "kind", Word: "refs"},
 	}, schemaFS)
 }
 
-type provider struct {
-	pb.UnimplementedProviderServer
-	kit.DefaultDownloader
+// server serves the `resolve` row of the `kind:refs` key. The embedded sdk.Meta answers `describe`
+// and, through pb.UnimplementedCharlyServer, refuses every row this backend does not serve.
+// The downloader is the default git backend; an alternative refs plugin serves the same row over a
+// different one (OCI/S3).
+type server struct {
+	*sdk.Meta
+	downloader kit.RefsDownloader
 }
 
-// The embedded kit.DefaultDownloader supplies Download — the default git fetch backend
-// (delegating to kit.DownloadRepo). An alternative refs plugin overrides Download for a
-// different backend (OCI/S3).
+// NewServer is the plugin's CharlyServer: the one constructor a per-plugin entrypoint passes to
+// transport.Main, and the one the charly-lib registry names for this compiled-in plugin.
+func NewServer() pb.CharlyServer { return server{NewMeta(), kit.DefaultDownloader{}} }
 
-// Invoke serves the WIRE face of that same backend: OpResolve turns a (repoPath, version) into a
-// populated local cache dir. It exists because the fetch ORCHESTRATION moved out of charly core into
-// candy/plugin-loader (K-wave 2 cone R1). While the host sat in the middle of every fetch it could
-// resolve this provider to a typed kit.RefsDownloader and call Download in-proc; a peer PLUGIN
-// cannot hold a typed handle to another plugin, so it reaches the backend the way every plugin
-// reaches every peer — InvokeProvider(class:"refs", word:"refs", OpResolve).
-//
-// Both faces run the SAME Download (R3: one backend, two callers), so a refs plugin that overrides
-// Download for an OCI/S3 backend serves both without knowing this method exists. The caller has
-// already resolved local overrides and checked the cache — a backend only ever sees a genuine miss.
-func (p *provider) Invoke(_ context.Context, req *pb.InvokeRequest) (*pb.InvokeReply, error) {
-	if req.GetOp() != sdk.OpResolve {
-		return nil, fmt.Errorf("refs: unsupported op %q (only %q)", req.GetOp(), sdk.OpResolve)
+// Resolve turns a (repo_path, version) into a populated local cache directory. It is the wire face
+// of the backend: the fetch ORCHESTRATION lives in the loader, which has already resolved local
+// overrides and checked the cache, so a backend only ever sees a genuine miss. The node body is
+// the download input; the resolved value is `{dir}` and its digest is the sha256 of exactly those
+// bytes.
+func (s server) Resolve(_ context.Context, in *pb.ResolveInput) (*pb.ResolveOutput, error) {
+	var node spec.NodeInput
+	if len(in.GetResolve()) > 0 {
+		if err := json.Unmarshal(in.GetResolve(), &node); err != nil {
+			return nil, fmt.Errorf("refs: decode node: %w", err)
+		}
 	}
-	var in spec.RefsDownloadInput
-	if err := json.Unmarshal(req.GetParamsJson(), &in); err != nil {
-		return nil, fmt.Errorf("refs: decode input: %w", err)
+	raw, err := json.Marshal(node.Body)
+	if err != nil {
+		return nil, fmt.Errorf("refs: marshal body: %w", err)
 	}
-	if in.RepoPath == "" || in.Version == "" {
-		return nil, fmt.Errorf("refs: download needs both repo_path and version (got %q@%q)", in.RepoPath, in.Version)
+	var req spec.RefsDownloadInput
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return nil, fmt.Errorf("refs: decode download input: %w", err)
 	}
-	dir, err := p.Download(in.RepoPath, in.Version)
+	if req.RepoPath == "" || req.Version == "" {
+		return nil, fmt.Errorf("refs: download needs both repo_path and version (got %q@%q)", req.RepoPath, req.Version)
+	}
+	dir, err := s.downloader.Download(req.RepoPath, req.Version)
 	if err != nil {
 		return nil, err
 	}
-	out, err := json.Marshal(spec.RefsDownloadReply{Dir: dir})
+	valueJSON, err := json.Marshal(spec.RefsDownloadReply{Dir: dir})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("refs: marshal reply: %w", err)
 	}
-	return &pb.InvokeReply{ResultJson: out}, nil
+	var carried spec.Opaque
+	if err := json.Unmarshal(valueJSON, &carried); err != nil {
+		return nil, fmt.Errorf("refs: decode reply: %w", err)
+	}
+	// The digest is the content address of the value exactly as it travels inside #ResolveOutput:
+	// encoding/json sorts a map's keys, so the value's own marshal and its bytes there are the same.
+	carriedJSON, err := json.Marshal(carried)
+	if err != nil {
+		return nil, fmt.Errorf("refs: marshal value: %w", err)
+	}
+	digest, err := storekit.DigestOf(carriedJSON)
+	if err != nil {
+		return nil, fmt.Errorf("refs: digest value: %w", err)
+	}
+	out, err := json.Marshal(spec.ResolveOutput{Value: carried, Digest: spec.Digest(digest)})
+	if err != nil {
+		return nil, fmt.Errorf("refs: marshal output: %w", err)
+	}
+	return &pb.ResolveOutput{Resolve: out}, nil
+}
+
+// CLIMain is this plugin's command mode: a backend serves rows over the method-table service and has
+// no command of its own, so it refuses loudly rather than reporting success for work it never did.
+func CLIMain(args []string) int {
+	fmt.Fprintf(os.Stderr, "plugin-refs: no command mode (asked with %v); the backend serves the `resolve` row\n", args)
+	return 2
 }
