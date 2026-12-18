@@ -3,7 +3,7 @@
 // plugin). SELF-CONTAINED: it references no base def, so it compiles STANDALONE (the
 // property the SDK's serve-side compile and `cue exp gengotypes` both need).
 //
-// `refs:refs` is the swappable remote-repo fetch backend. The host keeps the fetch
+// `kind:refs` is the swappable remote-repo fetch backend. The host keeps the fetch
 // ORCHESTRATION (local-override resolution, cache-hit short-circuit) and only a genuine
 // cache miss reaches this backend, which turns the wire input below into a populated
 // local cache tree.

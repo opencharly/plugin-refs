@@ -15,11 +15,11 @@ imports only the SDK — never charly core — so it composes the shared
 
 | Capability | Surface |
 |---|---|
-| `refs:refs` | the default refs downloader (`kit.RefsDownloader`) — fetches a remote repo via git into the repo cache |
+| `kind:refs`, row `resolve` | the default refs downloader (`kit.RefsDownloader`) — fetches a remote repo via git into the repo cache and answers its directory |
 
-Because the host dispatches every remote-repo fetch through the registered refs
-provider, an alternative refs plugin can serve a different backend (OCI- or
-S3-hosted candies) by registering a different `RefsDownloader`.
+Because the loader dispatches every remote-repo fetch through the registered
+`kind:refs` key, an alternative refs plugin can serve a different backend (OCI- or
+S3-hosted candies) by answering the same `resolve` row with a different `RefsDownloader`.
 
 ## How to use it
 
@@ -29,8 +29,8 @@ configuration is required.
 
 ## Layout
 
-- `candy/plugin-refs/` — the plugin module: `plugin.go` (the provider +
-  `NewMeta()`), `schema/refs.cue`, `go.mod` / `go.sum`.
+- `candy/plugin-refs/` — the plugin module: `plugin.go` (`NewServer()`
+  answering the `resolve` row, and `NewMeta()`), `schema/refs.cue`, `go.mod` / `go.sum`.
 - `charly.yml` — the root project manifest (`discover: candy`).
 - `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 

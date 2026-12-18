@@ -18,7 +18,7 @@ plugin-refs:
         plugin:
             source: github.com/opencharly/plugin-refs/candy/plugin-refs
             providers:
-                - refs:refs
+                - kind:refs
         plan:
             - check: the refs plugin ships a buildable Go module the host compiles in; its git fetch backend (kit.RefsDownloader.Download → git clone into the repo cache) is exercised by every remote-@github-ref resolution at config load — the box/<distro> beds' shared-candy fetch + the live fresh-clone smoke
               id: refs-module-present

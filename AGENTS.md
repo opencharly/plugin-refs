@@ -1,6 +1,6 @@
 # AGENTS.md — plugin-refs
 
-Standalone plugin repo for the remote-repo fetch backend (`refs:refs`). The
+Standalone plugin repo for the remote-repo fetch backend (`kind:refs`). The
 plugin is a Go module at `candy/plugin-refs/` (module path
 `github.com/opencharly/plugin-refs/candy/plugin-refs`); the root `charly.yml`
 only declares `discover: candy` so the repo is a project and its candy is
@@ -10,8 +10,9 @@ Canonical files:
 
 - `candy/plugin-refs/charly.yml` — the `plugin-refs:` candy entity (`plugin:`
   block, `plan:` check).
-- `candy/plugin-refs/plugin.go` — the refs downloader implementation
-  (`kit.RefsDownloader.Download`) + `NewMeta()`.
+- `candy/plugin-refs/plugin.go` — `NewServer()` answering the `resolve` row of
+  `kind:refs` over the refs downloader (`kit.RefsDownloader.Download`), and
+  `NewMeta()`.
 - `candy/plugin-refs/schema/refs.cue` — the self-contained input schema.
 - `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 - `README.md` — user overview only; never agent guidance.
@@ -28,7 +29,7 @@ Canonical files:
 
 - `go build ./...` in `candy/plugin-refs/` — compile the plugin module.
 - `go test ./...` in `candy/plugin-refs/` — the plugin's Go tests
-  (`schema_serve_test.go`).
+  (`plugin_test.go`, `schema_serve_test.go`).
 - `charly box validate` at the repo root — the structural check (the candy +
   `plugin:` block, CUE schema).
 - The merge gate is the **org-wide** `charly/pr-validator` (required check
